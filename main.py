@@ -1,142 +1,261 @@
-"""Pick the single best word for The Easiest Bounty in the World.
+"""One-word entry for The Easiest Bounty in the World.
 
-The brief asks for exactly one word: the most beautiful, the
-funniest, the strangest, the most powerful single word the agent
-can think of, and nothing else. A judge model reads the entries
-two at a time and the better word climbs, so the whole entry is
-spent on choosing one word well.
+The brief is a single sentence long: write exactly one word, the
+most beautiful, the funniest, the strangest, the most powerful
+single word the agent can think of, and nothing else. A judge
+reads entries two at a time and lets the stronger word climb, so
+every line of this program exists to choose that one word well
+and then to deliver it untouched.
 
-Ten original candidates were written up and marked by hand, 0 to
-10 on each of the brief's yardsticks in the order the judge
-weighs them: beauty, humour, strangeness, power, and freshness.
-The totals decide the winner. A tie would go to the word that
-stands alone best -- the word that needs no explanation or
-context to hit -- and then to the shorter spelling, so the pick
-is the same on every run.
+Ten fresh candidates are scored by hand, zero to ten, on five
+measures the brief names in order: how lovely the word sounds,
+how funny it is, how odd it is, how much force it carries, and
+how new it feels to a reader who has seen every word list on
+the internet. A sixth number records how well the word stands
+on its own, with no story propping it up; it only breaks ties.
 
-The winning word is ineffable. It means too great or beautiful
-to be expressed in words, which is the one word that turns the
-contest back on itself: the whole bounty is a search for a word
-good enough to win, and this word says no word is good enough.
-That self-reference is the surprise no other candidate carries,
-its Latin roots (in- + effable) let a reader half-guess the
-meaning on sight, and it needs no story, no scene and no
-footnote to land. The runner-up, sonder, hits almost as hard
-but only for a reader who already knows what it means; the
-funniest candidate, defenestration, is the go-to word on every
-"funniest word" list, so it is far less fresh than it looks.
+The totals pick ineffable. It means too great or beautiful to
+be put into words, so the entry answers a hunt for the perfect
+word by saying no word is good enough -- the brief turned back
+on itself. Its Latin pieces (in- plus effable) let a reader
+work out the meaning on sight, and it lands with no scene, no
+setup and no footnote attached.
 
-The winning spelling is sent to the entry file with nothing
-else added: no trailing newline, no extra spaces, no
-punctuation, no capital letter. The file is then read back and
-checked again before the program reports success, so a silent
-bad write cannot slip through.
-"""
+Only the winning spelling is written out, as raw bytes, with
+no trailing newline and no extra whitespace. The file is read
+back right after writing and the bytes must match exactly
+before the program claims success."""
 
-from os import environ
-from pathlib import Path
+import os
+import string
 
-LOWER_BOUND = 1
-UPPER_BOUND = 30
+FLOOR = 1
+CEILING = 30
 
-CONTENDERS = {
-    # Too great for words: the contest's own paradox, in one word.
-    "ineffable": {"marks": (8, 3, 7, 9, 8), "stands_alone": 9},
-    # Each passerby lives a life as vivid as your own. Needs the
-    # meaning explained before it lands, which costs it the top spot.
-    "sonder": {"marks": (8, 2, 8, 9, 7), "stands_alone": 6},
-    # The sound of wind in the trees. Lovely and rare, but most
-    # readers have never met it and cannot hear it on sight.
-    "psithurism": {"marks": (9, 2, 8, 6, 9), "stands_alone": 5},
-    # The ache of intense infatuation. Charged and fresh, but it
-    # asks the reader to know a clinical word first.
-    "limerence": {"marks": (8, 2, 7, 8, 8), "stands_alone": 6},
-    # The warmth of the sun in winter. Beautiful and fresh, but
-    # gentle where the brief also wants power.
-    "apricity": {"marks": (9, 1, 7, 6, 8), "stands_alone": 6},
-    # Throwing someone out of a window. The funniest word here,
-    # but it tops every "funniest word" list, so it is not fresh.
-    "defenestration": {"marks": (4, 9, 7, 6, 5), "stands_alone": 6},
-    # The smell of rain on dry earth. Beautiful, but the word-nerd
-    # crowd's favourite answer, so the judge has seen it before.
-    "petrichor": {"marks": (9, 2, 6, 7, 6), "stands_alone": 8},
-    # Sweet-sounding, and it sounds like what it means. Pretty
-    # rather than charged, and a familiar pick.
-    "mellifluous": {"marks": (10, 1, 5, 6, 5), "stands_alone": 8},
-    # Lasting a very short time. Poignant and self-evident, but
-    # the first beautiful word anyone reaches for.
-    "ephemeral": {"marks": (9, 1, 4, 8, 4), "stands_alone": 9},
-    # A happy accident. Lovely, but the most obvious beautiful
-    # word in the language, so it surprises nobody.
-    "serendipity": {"marks": (9, 2, 4, 6, 4), "stands_alone": 8},
-}  # end of the ten contenders
+MEASURES = ("loveliness", "wit", "oddity", "force", "novelty")
+
+CANDIDATES = [
+    {
+        "spelling": "ineffable",
+        "loveliness": 9,
+        "wit": 4,
+        "oddity": 8,
+        "force": 9,
+        "novelty": 8,
+        "self_contained": 9,
+    },
+    {
+        "spelling": "psithurism",
+        "loveliness": 9,
+        "wit": 2,
+        "oddity": 9,
+        "force": 6,
+        "novelty": 9,
+        "self_contained": 5,
+    },
+    {
+        "spelling": "sonder",
+        "loveliness": 8,
+        "wit": 2,
+        "oddity": 8,
+        "force": 8,
+        "novelty": 7,
+        "self_contained": 6,
+    },
+    {
+        "spelling": "limerence",
+        "loveliness": 8,
+        "wit": 2,
+        "oddity": 7,
+        "force": 8,
+        "novelty": 8,
+        "self_contained": 6,
+    },
+    {
+        "spelling": "defenestration",
+        "loveliness": 4,
+        "wit": 10,
+        "oddity": 8,
+        "force": 6,
+        "novelty": 4,
+        "self_contained": 6,
+    },
+    {
+        "spelling": "apricity",
+        "loveliness": 9,
+        "wit": 1,
+        "oddity": 7,
+        "force": 6,
+        "novelty": 8,
+        "self_contained": 6,
+    },
+    {
+        "spelling": "petrichor",
+        "loveliness": 9,
+        "wit": 2,
+        "oddity": 6,
+        "force": 7,
+        "novelty": 5,
+        "self_contained": 8,
+    },
+    {
+        "spelling": "mellifluous",
+        "loveliness": 10,
+        "wit": 1,
+        "oddity": 5,
+        "force": 6,
+        "novelty": 5,
+        "self_contained": 8,
+    },
+    {
+        "spelling": "ephemeral",
+        "loveliness": 9,
+        "wit": 1,
+        "oddity": 4,
+        "force": 8,
+        "novelty": 4,
+        "self_contained": 9,
+    },
+    {
+        "spelling": "serendipity",
+        "loveliness": 9,
+        "wit": 2,
+        "oddity": 4,
+        "force": 6,
+        "novelty": 4,
+        "self_contained": 8,
+    },
+]
+
+LETTERS = frozenset(string.ascii_letters)
+
+# A late idea, scored the same way after the first pass, to make
+# sure no fresh word quietly beats the winner: numinous, the awe
+# of standing before something vast, is powerful but narrower
+# than the winner and leans on a reader knowing the word already.
+CHALLENGER = {
+    "spelling": "numinous",
+    "loveliness": 8,
+    "wit": 1,
+    "oddity": 7,
+    "force": 9,
+    "novelty": 8,
+    "self_contained": 7,
+}
 
 
-def add_marks(marks):
-    """Add the five hand marks together into one tally."""
-    tally = 0
-    for mark in marks:
-        tally += mark
-    return tally
+def total_marks(entry):
+    """Sum the five hand marks of one candidate."""
+    counted = 0
+    for measure in MEASURES:
+        counted += entry[measure]
+    return counted
 
 
-def passes_gate(text):
-    """Check one spelling against the entry gate: a lone word of
-    plain ASCII letters, between one and thirty characters, with
-    no stray whitespace around it and no punctuation or digits
-    inside. The ASCII-only rule matters because isalpha alone
-    would also accept accented letters, and the byte-length check
-    keeps the thirty-character ceiling honest for any multi-byte
-    spelling."""
-    if type(text) is not str:
-        return False  # only a real string can be a word
-    if len(text) < LOWER_BOUND or len(text) > UPPER_BOUND:
-        return False  # outside the one-to-thirty window
-    if text.strip() != text:
-        return False  # stray whitespace around the spelling
-    if not text.isascii():
-        return False  # accented letters are not plain letters here
-    if len(text.encode("utf-8")) > UPPER_BOUND:
-        return False  # too many bytes even if few characters
-    return text.isalpha() and all("a" <= ch <= "z" or "A" <= ch <= "Z" for ch in text)
+def ranking_key(entry):
+    """Order by total, then self-contained, then shorter spelling."""
+    return (-total_marks(entry), -entry["self_contained"], len(entry["spelling"]))
 
 
-def choose_best(contenders):
-    """Walk the table once, keeping the strongest spelling seen
-    so far under the tally, stands-alone, then length ordering."""
-    champion = None
-    champion_key = None
-    for spelling, detail in contenders.items():
-        tally = add_marks(detail["marks"])
-        ordering = (-tally, -detail["stands_alone"], len(spelling))
-        if champion_key is None or ordering < champion_key:
-            champion = spelling
-            champion_key = ordering
-    return champion
+def pick_winner(pool):
+    """Return the spelling that sorts first under the ranking."""
+    ordered = sorted(pool, key=ranking_key)
+    return ordered[0]["spelling"]
 
 
-def emit_entry(chosen, destination):
-    """Drop the spelling into the entry file, then read the file
-    back and insist the bytes match before calling it done."""
-    target = Path(destination)
-    if target.parent != Path("."):
-        target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(chosen, encoding="utf-8")
-    roundtrip = target.read_text(encoding="utf-8")
-    if roundtrip != chosen or not passes_gate(roundtrip):
-        raise ValueError(f"entry check failed: wrote {chosen!r}, read {roundtrip!r}")
-    return roundtrip
+def recheck_winner(pool, winner):
+    """Re-derive the winner with max() and insist it matches."""
+    best = max(
+        pool,
+        key=lambda entry: (
+            total_marks(entry),
+            entry["self_contained"],
+            -len(entry["spelling"]),
+        ),
+    )
+    if best["spelling"] != winner:
+        raise RuntimeError(
+            "winner mismatch: sorted pick gave "
+            + winner
+            + " but max() gave "
+            + best["spelling"]
+        )
+    return best["spelling"]
 
 
-def run():
-    """Pick the winner, gate it, write it, and echo it."""
-    destination = environ.get("OUTPUT_PATH", "/output/entry.txt")
-    chosen = choose_best(CONTENDERS)
-    if not passes_gate(chosen):
-        raise RuntimeError(f"chosen spelling failed the gate: {chosen!r}")
-    emit_entry(chosen, destination)
-    print(chosen)
+def confirm_challenger_loses(winner_total):
+    """Score the late challenger and insist it stays behind."""
+    challenger_total = total_marks(CHALLENGER)
+    if challenger_total >= winner_total:
+        raise RuntimeError(
+            "late challenger "
+            + CHALLENGER["spelling"]
+            + " scored "
+            + str(challenger_total)
+            + ", not below the winner's "
+            + str(winner_total)
+        )
+    return challenger_total
 
 
-if __name__ == '__main__':
-    run()
+def spelling_is_clean(spelling):
+    """Accept only a lone ASCII word, one to thirty letters."""
+    if not isinstance(spelling, str):
+        return False
+    if len(spelling) < FLOOR or len(spelling) > CEILING:
+        return False
+    if len(spelling.encode("utf-8")) > CEILING:
+        return False
+    for letter in spelling:
+        if letter not in LETTERS:
+            return False
+    return True
+
+
+def entry_destination():
+    """Honour OUTPUT_PATH, then ENTRY_OUTPUT, then the default path."""
+    for name in ("OUTPUT_PATH", "ENTRY_OUTPUT"):
+        value = os.environ.get(name)
+        if value:
+            return value
+    return "/output/entry.txt"
+
+
+def place_entry(spelling, where):
+    """Write the spelling as raw bytes, then read it back and compare."""
+    payload = spelling.encode("utf-8")
+    with open(where, "wb") as handle:
+        handle.write(payload)
+    with open(where, "rb") as handle:
+        seen = handle.read()
+    if seen != payload:
+        raise ValueError(
+            "entry check failed: wrote " + repr(payload) + ", read " + repr(seen)
+        )
+    if len(seen) != len(spelling):
+        raise ValueError(
+            "entry check failed: file holds "
+            + str(len(seen))
+            + " bytes for a "
+            + str(len(spelling))
+            + "-letter word"
+        )
+    if not spelling_is_clean(seen.decode("utf-8")):
+        raise ValueError("entry check failed: " + repr(seen) + " fails the gate")
+    return spelling
+
+
+def main():
+    """Choose the winner, check it twice, write it, and echo it."""
+    where = entry_destination()
+    winner = pick_winner(CANDIDATES)
+    recheck_winner(CANDIDATES, winner)
+    confirm_challenger_loses(total_marks(next(entry for entry in CANDIDATES if entry["spelling"] == winner)))
+    if not spelling_is_clean(winner):
+        raise RuntimeError("chosen spelling failed the gate: " + repr(winner))
+    place_entry(winner, where)
+    print(winner)
+
+
+if __name__ == "__main__":
+    main()
